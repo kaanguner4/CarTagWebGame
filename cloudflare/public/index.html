@@ -1,0 +1,1296 @@
+<!DOCTYPE html>
+<html lang="tr" data-bs-theme="dark">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Yakalambaç Arenası</title>
+    <style>
+        * { box-sizing: border-box; }
+        body {
+            background: radial-gradient(circle at 50% 30%, #1b2735 0%, #090a0f 100%);
+            overflow: hidden; margin: 0;
+            display: flex; flex-direction: column; align-items: center; justify-content: center;
+            height: 100vh; font-family: 'Segoe UI', system-ui, sans-serif; color: #eee;
+        }
+        #wrap { width: min(1000px, 96vw); position: relative; }
+        canvas#gameCanvas {
+            display: block; width: 100%; height: auto;
+            background: #2c3e50;
+            border: 3px solid #34495e;
+            border-radius: 12px;
+            box-shadow: 0 0 40px rgba(0, 0, 0, 0.9), 0 0 80px rgba(52, 152, 219, 0.08);
+        }
+        #scorebar {
+            display: flex; justify-content: center; gap: 10px; flex-wrap: wrap;
+            font-size: 1.05rem; font-weight: bold; padding: 6px 4px; min-height: 44px;
+        }
+        .sb {
+            padding: 3px 13px; border-radius: 20px; background: rgba(255,255,255,0.06);
+            border: 1px solid rgba(255,255,255,0.12); transition: all .3s; white-space: nowrap;
+        }
+        .sb.it { box-shadow: 0 0 12px rgba(255,80,80,0.8); border-color: #ff5050; }
+        #status { text-align: center; color: #f1c40f; font-size: 0.95rem; padding: 2px 0 6px; min-height: 1.5em; }
+        #hint { text-align: center; color: #7f8c8d; font-size: 0.8rem; margin-top: 6px; }
+        kbd {
+            background: #222b36; border: 1px solid #445; border-bottom-width: 3px;
+            border-radius: 4px; padding: 1px 6px; font-size: 0.75rem; color: #ccd;
+        }
+        #rules { position: absolute; top: 82px; right: 10px; z-index: 10; text-align: right; }
+        #rules summary {
+            display: inline-block; cursor: pointer; list-style: none; user-select: none;
+            background: rgba(0,0,0,0.55); border: 1px solid rgba(255,255,255,0.15);
+            border-radius: 20px; padding: 4px 14px; font-size: 0.85rem; color: #f1c40f;
+        }
+        #rules summary::-webkit-details-marker { display: none; }
+        #rules[open] summary { border-color: #f1c40f; }
+        #rules .panel {
+            margin-top: 8px; text-align: left; width: 340px;
+            background: rgba(10, 16, 24, 0.94); border: 1px solid rgba(255,255,255,0.15);
+            border-radius: 12px; padding: 12px 16px; box-shadow: 0 8px 30px rgba(0,0,0,0.7);
+        }
+        #rules ul { margin: 0; padding: 0; list-style: none; font-size: 0.85rem; line-height: 1.45; }
+        #rules li { padding: 4px 0; border-bottom: 1px solid rgba(255,255,255,0.07); }
+        #rules li:last-child { border-bottom: none; }
+
+        #feed {
+            position: absolute; top: 90px; left: 12px; z-index: 5; pointer-events: none;
+            display: flex; flex-direction: column; gap: 4px; max-width: 340px;
+        }
+        #feed div {
+            background: rgba(0,0,0,0.55); border-radius: 8px; padding: 3px 10px;
+            font-size: 0.8rem; animation: feedIn .25s ease-out, feedOut .6s ease-in 4.4s forwards;
+        }
+        @keyframes feedIn { from { opacity: 0; transform: translateX(-15px); } }
+        @keyframes feedOut { to { opacity: 0; } }
+
+        .overlay {
+            position: fixed; inset: 0; z-index: 50;
+            background: rgba(5, 8, 14, 0.82); backdrop-filter: blur(4px);
+            display: flex; align-items: center; justify-content: center;
+        }
+        .overlay.hidden { display: none; }
+        .card {
+            width: min(460px, 92vw); background: #131c27;
+            border: 1px solid rgba(255,255,255,0.14); border-radius: 16px;
+            padding: 26px 30px; box-shadow: 0 20px 60px rgba(0,0,0,0.8);
+        }
+        .card h2 { margin: 0 0 14px; text-align: center; font-size: 1.5rem; }
+        #lobbyMsg { text-align: center; color: #f1c40f; font-size: 0.85rem; min-height: 1.4em; margin-bottom: 10px; }
+        #nameInput {
+            width: 100%; padding: 10px 14px; font-size: 1rem; border-radius: 10px;
+            border: 1px solid rgba(255,255,255,0.2); background: #0d141d; color: #eee; outline: none;
+        }
+        #nameInput:focus { border-color: #3498db; }
+        #nameInput:disabled { opacity: 0.5; }
+        #swatches { display: flex; gap: 9px; justify-content: center; margin: 14px 0; flex-wrap: wrap; }
+        .sw {
+            width: 34px; height: 34px; border-radius: 50%; cursor: pointer;
+            border: 3px solid transparent; transition: transform .15s;
+        }
+        .sw:hover { transform: scale(1.15); }
+        .sw.sel { border-color: #fff; box-shadow: 0 0 12px rgba(255,255,255,0.5); }
+        .sw.taken { opacity: 0.22; cursor: not-allowed; transform: none !important; }
+        #playerList { margin: 12px 0; border-top: 1px solid rgba(255,255,255,0.1); }
+        .prow {
+            display: flex; align-items: center; gap: 9px; padding: 7px 4px;
+            border-bottom: 1px solid rgba(255,255,255,0.07); font-size: 0.95rem;
+        }
+        .prow .dot { width: 14px; height: 14px; border-radius: 50%; background: #555; flex: none; }
+        .prow .pname { flex: 1; }
+        .prow .tag { font-size: 0.7rem; color: #7f8c8d; }
+        .prow .rdy { font-size: 0.78rem; font-weight: bold; color: #58d68d; }
+        .prow .rdy.no { color: #7f8c8d; font-weight: normal; }
+        .btnRow { display: flex; gap: 10px; margin-top: 16px; }
+        .btnRow button {
+            flex: 1; padding: 11px; font-size: 1rem; font-weight: bold; border-radius: 10px;
+            border: none; cursor: pointer; transition: all .15s;
+        }
+        .btnRow button:disabled { opacity: 0.35; cursor: not-allowed; }
+        #readyBtn { background: #2ecc71; color: #06130b; }
+        #readyBtn.on { background: #e67e22; color: #1a0e02; }
+        #startBtn { background: #3498db; color: #061019; }
+        #lobbyBtn { background: #3498db; color: #061019; width: 100%; padding: 11px; font-size: 1rem; font-weight: bold; border-radius: 10px; border: none; cursor: pointer; margin-top: 14px; }
+        .hidden { display: none !important; }
+        #endScores { margin: 14px 0; }
+        .erow {
+            display: flex; justify-content: space-between; padding: 7px 10px;
+            border-radius: 8px; margin-bottom: 4px; font-size: 1rem;
+            background: rgba(255,255,255,0.04);
+        }
+        .erow.win { background: rgba(241,196,15,0.15); border: 1px solid rgba(241,196,15,0.5); }
+        #endWait { text-align: center; color: #7f8c8d; font-size: 0.85rem; margin-top: 12px; }
+    </style>
+</head>
+<body>
+
+<div id="wrap">
+    <div id="scorebar"></div>
+    <div id="status">Sunucuya bağlanılıyor...</div>
+    <details id="rules">
+        <summary>📜 Kurallar</summary>
+        <div class="panel">
+            <ul>
+                <li>🚨 Kırmızı halkalı araç <b>EBE</b>'dir; %15 daha hızlıdır.</li>
+                <li>🚗 Ebelemek <b>+3 puan</b>; ebelik dokunduğuna geçer.</li>
+                <li>🔫 <b>Boşluk</b> ile ateş (1 sn arayla, 10 mermi).</li>
+                <li>🧊 İsabet <b>+1 puan</b>; vurulan <b>5 sn donar</b>.</li>
+                <li>🔋 10 mermi bitince <b>60 sn şarj</b> beklenir.</li>
+                <li>🎁 Kutular: 🛡️ kalkan (1 vuruş korur) • 👻 4 sn dokunulmaz • 🔫 +5 mermi • ⚡ 3 sn turbo</li>
+                <li>⚡ Sarı pedler <b>2 sn turbo</b> verir.</li>
+                <li>🏆 <b>30 puana</b> ulaşan ya da <b>10 dk</b> sonunda önde olan kazanır!</li>
+            </ul>
+        </div>
+    </details>
+    <div id="feed"></div>
+    <canvas id="gameCanvas" width="1000" height="700"></canvas>
+    <div id="hint">
+        <kbd>W A S D</kbd> / <kbd>← ↑ ↓ →</kbd> hareket &nbsp;•&nbsp; <kbd>Boşluk</kbd> ateş &nbsp;•&nbsp; sağ üstte mini harita
+    </div>
+</div>
+
+<div id="lobbyOv" class="overlay">
+    <div class="card">
+        <h2>🏁 Yakalambaç Arenası</h2>
+        <div id="lobbyMsg"></div>
+        <input id="nameInput" maxlength="12" placeholder="Takma adını yaz..." autocomplete="off">
+        <div id="swatches"></div>
+        <div id="playerList"></div>
+        <div class="btnRow">
+            <button id="readyBtn" disabled>✔ Hazırım</button>
+            <button id="startBtn" class="hidden" disabled>🚦 Oyunu Başlat</button>
+        </div>
+    </div>
+</div>
+
+<div id="endOv" class="overlay hidden">
+    <div class="card">
+        <h2 id="endTitle"></h2>
+        <div id="endScores"></div>
+        <button id="lobbyBtn" class="hidden">↩ Lobiye Dön</button>
+        <div id="endWait"></div>
+    </div>
+</div>
+
+<script>
+const canvas = document.getElementById('gameCanvas');
+const ctx = canvas.getContext('2d', { alpha: false });
+const VW = canvas.width, VH = canvas.height;
+
+const statusElem = document.getElementById('status');
+const scorebarElem = document.getElementById('scorebar');
+const feedElem = document.getElementById('feed');
+const lobbyOv = document.getElementById('lobbyOv');
+const lobbyMsg = document.getElementById('lobbyMsg');
+const nameInput = document.getElementById('nameInput');
+const swatchesElem = document.getElementById('swatches');
+const playerListElem = document.getElementById('playerList');
+const readyBtn = document.getElementById('readyBtn');
+const startBtn = document.getElementById('startBtn');
+const endOv = document.getElementById('endOv');
+const endTitle = document.getElementById('endTitle');
+const endScores = document.getElementById('endScores');
+const lobbyBtn = document.getElementById('lobbyBtn');
+const endWait = document.getElementById('endWait');
+
+// ---------- Ağ ----------
+const wsProtocol = window.location.protocol === "https:" ? "wss" : "ws";
+const ws = new WebSocket(`${wsProtocol}://${window.location.host}/ws`);
+
+let myId = null;
+let phase = "lobby";        // lobby | playing | ended
+let hostId = null;
+let itPlayer = null;
+let lastTagTime = 0;
+let endTime = 0;
+let winScore = 30;
+
+// Sunucudan gelen harita verisi
+let world = { w: 2000, h: 1400 };
+let obstacles = [];
+let boostPads = [];
+let spawns = [];
+let palette = [];
+
+// Lobi durumu
+let lobbyPlayers = {};      // pid -> {name, color, ready}
+let mySelColor = null;
+let amReady = false;
+
+// Performans / teşhis
+let ping = 0;
+let fpsEma = 60;
+let lowQuality = false;
+
+// ---------- Fizik (saniye bazlı -> her ekranda aynı hız) ----------
+let mySpeed = 0;
+const MAX_SPEED = 220;
+const ACCELERATION = 560;
+const FRICTION = 0.94;
+const TURN_SPEED = 3.4;
+const IT_SPEED_BONUS = 1.15;
+const carRadius = 12;
+
+// ---------- Ateş etme ----------
+const SHOT_COOLDOWN = 1000;
+const MAX_AMMO = 10;
+const RELOAD_TIME = 60000;
+const BULLET_SPEED = 520;
+let ammo = MAX_AMMO;
+let lastShotTime = 0;
+let reloadUntil = 0;
+let bullets = [];
+
+// ---------- Oyun nesneleri ----------
+let players = {};           // maç sırasında doldurulur
+let powerups = {};          // puid -> {kind, x, y}
+let particles = [];
+let shake = 0;
+let boostUntil = 0;
+
+const PU_EMOJI = { shield: '🛡️', ghost: '👻', ammo: '🔫', turbo: '⚡' };
+const PU_NAME = { shield: 'kalkan', ghost: 'hayalet', ammo: '+5 mermi', turbo: 'turbo' };
+
+// ---------- Ses ----------
+let audioCtx = null;
+function beep(freq, dur, type = 'square', vol = 0.05, slide = 0) {
+    try {
+        if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        const o = audioCtx.createOscillator(), g = audioCtx.createGain();
+        o.type = type; o.frequency.value = freq;
+        if (slide) o.frequency.exponentialRampToValueAtTime(Math.max(40, freq + slide), audioCtx.currentTime + dur);
+        g.gain.setValueAtTime(vol, audioCtx.currentTime);
+        g.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + dur);
+        o.connect(g); g.connect(audioCtx.destination);
+        o.start(); o.stop(audioCtx.currentTime + dur);
+    } catch (e) {}
+}
+
+// ---------- Girdi ----------
+const keys = {};
+window.addEventListener('keydown', e => {
+    if (e.target === nameInput) return;
+    if ([' ', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.key)) e.preventDefault();
+    keys[e.key.toLowerCase()] = true;
+    if (!audioCtx) beep(1, 0.01, 'sine', 0.001);
+});
+window.addEventListener('keyup', e => keys[e.key.toLowerCase()] = false);
+const keyDown = (...ks) => ks.some(k => keys[k]);
+
+// ---------- Yardımcılar ----------
+function shade(hex, f) { // f: -1..1 koyulaştır/aç
+    const n = parseInt(hex.slice(1), 16);
+    let r = (n >> 16) & 255, g = (n >> 8) & 255, b = n & 255;
+    r = Math.round(Math.max(0, Math.min(255, r + f * 255)));
+    g = Math.round(Math.max(0, Math.min(255, g + f * 255)));
+    b = Math.round(Math.max(0, Math.min(255, b + f * 255)));
+    return '#' + ((r << 16) | (g << 8) | b).toString(16).padStart(6, '0');
+}
+
+function pname(pid) {
+    if (players[pid] && players[pid].name) return players[pid].name;
+    if (lobbyPlayers[pid] && lobbyPlayers[pid].name) return lobbyPlayers[pid].name;
+    return pid;
+}
+
+function lerpAngle(a, b, f) {
+    let d = b - a;
+    while (d > Math.PI) d -= Math.PI * 2;
+    while (d < -Math.PI) d += Math.PI * 2;
+    return a + d * f;
+}
+
+function checkObstacleCollision(cx, cy, r = carRadius) {
+    for (const obs of obstacles) {
+        const tx = Math.max(obs.x, Math.min(cx, obs.x + obs.w));
+        const ty = Math.max(obs.y, Math.min(cy, obs.y + obs.h));
+        const dx = cx - tx, dy = cy - ty;
+        if (dx * dx + dy * dy <= r * r) return true;
+    }
+    return false;
+}
+
+function spawnBurst(x, y, color, count) {
+    if (lowQuality || particles.length > 250) return;
+    for (let i = 0; i < count; i++) {
+        const a = Math.random() * Math.PI * 2, s = 60 + Math.random() * 180;
+        particles.push({ x, y, vx: Math.cos(a) * s, vy: Math.sin(a) * s, life: 0.4 + Math.random() * 0.5, maxLife: 0.9, color, size: 2 + Math.random() * 3 });
+    }
+}
+
+function addFeed(text) {
+    const d = document.createElement('div');
+    d.textContent = text;
+    feedElem.appendChild(d);
+    while (feedElem.children.length > 5) feedElem.removeChild(feedElem.firstChild);
+    setTimeout(() => { if (d.parentNode) d.parentNode.removeChild(d); }, 5100);
+}
+
+// ---------- Sprite üretimi ----------
+function roundRectPath(c, x, y, w, h, r) {
+    c.beginPath();
+    c.moveTo(x + r, y);
+    c.arcTo(x + w, y, x + w, y + h, r);
+    c.arcTo(x + w, y + h, x, y + h, r);
+    c.arcTo(x, y + h, x, y, r);
+    c.arcTo(x, y, x + w, y, r);
+    c.closePath();
+}
+
+function makeCarSprite(color) {
+    const color2 = shade(color, -0.18);
+    const SC = 3;
+    const s = document.createElement('canvas');
+    s.width = 40 * SC; s.height = 32 * SC;
+    const c = s.getContext('2d');
+    c.scale(SC, SC);
+    c.translate(20, 16);
+    c.fillStyle = 'rgba(0,0,0,0.35)';
+    roundRectPath(c, -13, -7, 26, 17, 5);
+    c.fill();
+    const g = c.createLinearGradient(0, -9, 0, 9);
+    g.addColorStop(0, color);
+    g.addColorStop(1, color2);
+    c.fillStyle = g;
+    roundRectPath(c, -14, -9, 28, 18, 5);
+    c.fill();
+    c.strokeStyle = 'rgba(0,0,0,0.4)';
+    c.lineWidth = 1.5;
+    c.stroke();
+    c.fillStyle = '#111';
+    c.fillRect(-11, -11, 7, 3); c.fillRect(4, -11, 7, 3);
+    c.fillRect(-11, 8, 7, 3);   c.fillRect(4, 8, 7, 3);
+    c.fillStyle = 'rgba(200,230,255,0.85)';
+    roundRectPath(c, 1, -6, 8, 12, 2);
+    c.fill();
+    c.fillStyle = '#f9e79f';
+    c.fillRect(12, -7, 3, 4); c.fillRect(12, 3, 3, 4);
+    return s;
+}
+
+function makeLabelSprite(text) {
+    const SC = 2;
+    const s = document.createElement('canvas');
+    s.width = 100 * SC; s.height = 16 * SC;
+    const c = s.getContext('2d');
+    c.scale(SC, SC);
+    c.font = 'bold 11px sans-serif';
+    c.textAlign = 'center';
+    c.fillStyle = 'rgba(255,255,255,0.85)';
+    c.shadowColor = 'rgba(0,0,0,0.8)';
+    c.shadowBlur = 3;
+    c.fillText(text, 50, 12);
+    return s;
+}
+
+function makeBulletSprite() {
+    const SC = 3;
+    const s = document.createElement('canvas');
+    s.width = 18 * SC; s.height = 18 * SC;
+    const c = s.getContext('2d');
+    c.scale(SC, SC);
+    const g = c.createRadialGradient(9, 9, 0, 9, 9, 8);
+    g.addColorStop(0, 'rgba(255,240,150,1)');
+    g.addColorStop(1, 'rgba(255,160,0,0)');
+    c.fillStyle = g;
+    c.beginPath(); c.arc(9, 9, 8, 0, Math.PI * 2); c.fill();
+    c.fillStyle = '#fff';
+    c.beginPath(); c.arc(9, 9, 3, 0, Math.PI * 2); c.fill();
+    return s;
+}
+const bulletSprite = makeBulletSprite();
+
+// ---------- Arka plan + mini harita (init'te bir kez üretilir) ----------
+let bgCanvas = null;
+let miniCanvas = null;
+const MINI_W = 170;
+let miniH = 119;
+
+function buildBackground() {
+    bgCanvas = document.createElement('canvas');
+    bgCanvas.width = world.w; bgCanvas.height = world.h;
+    const b = bgCanvas.getContext('2d');
+
+    const grad = b.createRadialGradient(world.w / 2, world.h / 2, 200, world.w / 2, world.h / 2, Math.max(world.w, world.h) * 0.75);
+    grad.addColorStop(0, '#2f4254');
+    grad.addColorStop(1, '#1c2833');
+    b.fillStyle = grad;
+    b.fillRect(0, 0, world.w, world.h);
+
+    // Asfalt dokusu
+    const dots = Math.round(world.w * world.h / 800);
+    for (let i = 0; i < dots; i++) {
+        b.fillStyle = `rgba(255,255,255,${Math.random() * 0.03})`;
+        b.fillRect(Math.random() * world.w, Math.random() * world.h, 2, 2);
+    }
+
+    // Arena çizgileri
+    b.strokeStyle = 'rgba(255,255,255,0.10)';
+    b.lineWidth = 4;
+    b.setLineDash([30, 22]);
+    b.strokeRect(45, 45, world.w - 90, world.h - 90);
+    b.beginPath();
+    b.arc(world.w / 2, world.h / 2, 200, 0, Math.PI * 2);
+    b.stroke();
+    b.setLineDash([]);
+
+    // Bölge işaretleri (görsel çeşni)
+    b.fillStyle = 'rgba(255,255,255,0.05)';
+    b.font = 'bold 70px sans-serif';
+    b.textAlign = 'center';
+    b.fillText('🏁', world.w / 2, world.h / 2 + 25);
+
+    // Engeller
+    for (const o of obstacles) {
+        b.fillStyle = 'rgba(0,0,0,0.45)';
+        b.fillRect(o.x + 6, o.y + 8, o.w, o.h);
+        const og = b.createLinearGradient(o.x, o.y, o.x, o.y + o.h);
+        og.addColorStop(0, '#5d6d7e');
+        og.addColorStop(1, '#3d4b5a');
+        b.fillStyle = og;
+        b.fillRect(o.x, o.y, o.w, o.h);
+        b.fillStyle = '#6d7d8e';
+        b.fillRect(o.x, o.y, o.w, 6);
+        b.save();
+        b.beginPath();
+        b.rect(o.x, o.y, o.w, o.h);
+        b.clip();
+        b.strokeStyle = 'rgba(241,196,15,0.3)';
+        b.lineWidth = 5;
+        for (let s = -o.h; s < o.w + o.h; s += 26) {
+            b.beginPath();
+            b.moveTo(o.x + s, o.y + o.h + 4);
+            b.lineTo(o.x + s + o.h + 8, o.y - 4);
+            b.stroke();
+        }
+        b.restore();
+        b.strokeStyle = 'rgba(0,0,0,0.5)';
+        b.lineWidth = 2;
+        b.strokeRect(o.x, o.y, o.w, o.h);
+    }
+
+    // Mini harita zemini
+    miniH = Math.round(MINI_W * world.h / world.w);
+    miniCanvas = document.createElement('canvas');
+    miniCanvas.width = MINI_W; miniCanvas.height = miniH;
+    const m = miniCanvas.getContext('2d');
+    m.fillStyle = 'rgba(10, 18, 26, 0.85)';
+    m.fillRect(0, 0, MINI_W, miniH);
+    const sx = MINI_W / world.w, sy = miniH / world.h;
+    m.fillStyle = 'rgba(150, 170, 190, 0.7)';
+    for (const o of obstacles) {
+        m.fillRect(o.x * sx, o.y * sy, Math.max(2, o.w * sx), Math.max(2, o.h * sy));
+    }
+}
+
+// ---------- Ağ mesajları ----------
+ws.onmessage = (event) => {
+    const msg = JSON.parse(event.data);
+
+    if (msg.type === "init") {
+        myId = msg.id;
+        world = msg.world;
+        obstacles = msg.obstacles;
+        boostPads = msg.boost_pads.map(p => ({ ...p, cooldownUntil: 0 }));
+        spawns = msg.spawns;
+        palette = msg.palette;
+        winScore = msg.win_score;
+        hostId = msg.host;
+        lobbyPlayers = msg.players;
+        buildBackground();
+        buildSwatches();
+        if (msg.phase !== "lobby") {
+            phase = "waiting";  // oyun sürüyor, bitmesini bekle
+        }
+        renderLobby();
+
+    } else if (msg.type === "lobby") {
+        hostId = msg.host;
+        lobbyPlayers = msg.players;
+        if (msg.phase === "lobby") {
+            phase = "lobby";
+            endOv.classList.add('hidden');
+            lobbyOv.classList.remove('hidden');
+            const me = lobbyPlayers[myId];
+            if (me) { amReady = me.ready; mySelColor = me.color; }
+            renderLobby();
+        } else if (phase === "playing") {
+            // Maç sırasında biri girdi/çıktı: aktiflik bayraklarını güncelle
+            for (const pid in players) {
+                players[pid].active = players[pid].active && (pid in lobbyPlayers);
+            }
+            renderScorebar();
+        } else {
+            renderLobby();
+        }
+
+    } else if (msg.type === "game_start") {
+        startMatch(msg);
+
+    } else if (msg.type === "state_update") {
+        applyScores(msg.scores, msg.it_player);
+        if (msg.by && msg.tagged) {
+            addFeed(`🚨 ${pname(msg.by)}, ${pname(msg.tagged)} adlı oyuncuyu ebeledi! (+3)`);
+        }
+
+    } else if (msg.type === "update") {
+        const p = players[msg.id];
+        if (!p || msg.id === myId) return;
+        const tNow = performance.now();
+        if (p.lastPkt) {
+            const gap = tNow - p.lastPkt;
+            if (gap < 1000) p.gapEma = p.gapEma ? p.gapEma * 0.8 + gap * 0.2 : gap;
+        }
+        p.lastPkt = tNow;
+        p.buf.push({ t: tNow, x: msg.x, y: msg.y, angle: msg.angle });
+        if (p.buf.length > 30) p.buf.shift();
+
+    } else if (msg.type === "pong") {
+        ping = Math.round(performance.now() - msg.t);
+
+    } else if (msg.type === "shoot") {
+        if (msg.id !== myId && players[msg.id]) {
+            bullets.push({ x: msg.x, y: msg.y, angle: msg.angle, owner: msg.id, life: 1.8 });
+            beep(300, 0.08, 'square', 0.03, -150);
+        }
+
+    } else if (msg.type === "freeze") {
+        const p = players[msg.id];
+        if (p) {
+            p.frozenUntil = Date.now() + msg.duration;
+            spawnBurst(p.x, p.y, '#aee6ff', 24);
+            addFeed(`🧊 ${pname(msg.by)}, ${pname(msg.id)} adlı oyuncuyu dondurdu! (+1)`);
+            if (msg.id === myId) { mySpeed = 0; shake = 10; beep(600, 0.5, 'sine', 0.06, -450); }
+            else beep(900, 0.3, 'sine', 0.04, -500);
+        }
+        if (msg.scores) applyScores(msg.scores, itPlayer);
+
+    } else if (msg.type === "shield_break") {
+        const p = players[msg.id];
+        if (p) {
+            p.shield = false;
+            spawnBurst(p.x, p.y, '#5dade2', 20);
+            addFeed(`🛡️ ${pname(msg.id)} kalkanı sayesinde kurtuldu!`);
+            beep(700, 0.2, 'triangle', 0.05, -300);
+        }
+
+    } else if (msg.type === "powerup_spawn") {
+        powerups[msg.id] = { kind: msg.kind, x: msg.x, y: msg.y, born: Date.now() };
+
+    } else if (msg.type === "powerup_taken") {
+        delete powerups[msg.id];
+        const p = players[msg.by];
+        const now = Date.now();
+        if (p) {
+            spawnBurst(p.x, p.y, '#f1c40f', 12);
+            if (msg.kind === "shield") p.shield = true;
+            if (msg.kind === "ghost") p.ghostUntil = now + 4000;
+        }
+        if (msg.by === myId) {
+            if (msg.kind === "ammo") { ammo = Math.min(MAX_AMMO, ammo + 5); reloadUntil = 0; }
+            if (msg.kind === "turbo") boostUntil = now + 3000;
+            beep(880, 0.15, 'triangle', 0.05, 300);
+        }
+        addFeed(`${PU_EMOJI[msg.kind]} ${pname(msg.by)} ${PU_NAME[msg.kind]} aldı`);
+
+    } else if (msg.type === "game_over") {
+        phase = "ended";
+        showEndScreen(msg);
+    }
+};
+ws.onclose = () => {
+    statusElem.textContent = "Bağlantı koptu! Sayfayı yenileyin.";
+    statusElem.style.color = '#e74c3c';
+};
+
+// ---------- Lobi ----------
+function buildSwatches() {
+    swatchesElem.innerHTML = '';
+    for (const col of palette) {
+        const d = document.createElement('div');
+        d.className = 'sw';
+        d.style.background = col;
+        d.dataset.color = col;
+        d.addEventListener('click', () => {
+            if (amReady || d.classList.contains('taken')) return;
+            mySelColor = col;
+            sendProfile();
+        });
+        swatchesElem.appendChild(d);
+    }
+}
+
+let profileTimer = null;
+nameInput.addEventListener('input', () => {
+    clearTimeout(profileTimer);
+    profileTimer = setTimeout(sendProfile, 350);
+});
+
+function sendProfile() {
+    if (ws.readyState !== WebSocket.OPEN || amReady) return;
+    ws.send(JSON.stringify({ type: "set_profile", name: nameInput.value.trim(), color: mySelColor }));
+}
+
+readyBtn.addEventListener('click', () => {
+    amReady = !amReady;
+    ws.send(JSON.stringify({ type: "ready", ready: amReady }));
+});
+
+startBtn.addEventListener('click', () => {
+    ws.send(JSON.stringify({ type: "start_game" }));
+});
+
+lobbyBtn.addEventListener('click', () => {
+    ws.send(JSON.stringify({ type: "back_to_lobby" }));
+});
+
+function renderLobby() {
+    if (phase === "waiting") {
+        lobbyMsg.textContent = "Maç devam ediyor — bitince katılabilirsin, bekle...";
+        nameInput.disabled = true;
+        readyBtn.disabled = true;
+        startBtn.classList.add('hidden');
+    } else {
+        nameInput.disabled = amReady;
+        const me = lobbyPlayers[myId] || {};
+        if (document.activeElement !== nameInput) nameInput.value = me.name || nameInput.value;
+    }
+
+    // Renk seçici
+    const takenColors = {};
+    for (const pid in lobbyPlayers) {
+        if (pid !== myId && lobbyPlayers[pid].color) takenColors[lobbyPlayers[pid].color] = true;
+    }
+    for (const d of swatchesElem.children) {
+        const col = d.dataset.color;
+        d.classList.toggle('taken', !!takenColors[col]);
+        d.classList.toggle('sel', col === (lobbyPlayers[myId] && lobbyPlayers[myId].color));
+    }
+
+    // Oyuncu listesi
+    playerListElem.innerHTML = '';
+    const pids = Object.keys(lobbyPlayers).sort((a, b) => parseInt(a.slice(1)) - parseInt(b.slice(1)));
+    for (const pid of pids) {
+        const pl = lobbyPlayers[pid];
+        const row = document.createElement('div');
+        row.className = 'prow';
+        const dot = document.createElement('span');
+        dot.className = 'dot';
+        if (pl.color) dot.style.background = pl.color;
+        const nm = document.createElement('span');
+        nm.className = 'pname';
+        nm.textContent = pl.name || '(isim seçiyor...)';
+        const tags = document.createElement('span');
+        tags.className = 'tag';
+        tags.textContent = (pid === hostId ? '👑 HOST ' : '') + (pid === myId ? '• SEN' : '');
+        const rdy = document.createElement('span');
+        rdy.className = 'rdy' + (pl.ready ? '' : ' no');
+        rdy.textContent = pl.ready ? '✔ HAZIR' : 'bekliyor';
+        row.append(dot, nm, tags, rdy);
+        playerListElem.appendChild(row);
+    }
+
+    if (phase === "waiting") return;
+
+    // Butonlar
+    const me = lobbyPlayers[myId] || {};
+    const profileOk = !!(me.name && me.color);
+    readyBtn.disabled = !profileOk;
+    readyBtn.textContent = amReady ? '✖ Vazgeç' : '✔ Hazırım';
+    readyBtn.classList.toggle('on', amReady);
+
+    const count = pids.length;
+    const everyoneReady = count >= 2 && pids.every(p => lobbyPlayers[p].ready);
+    if (myId === hostId) {
+        startBtn.classList.remove('hidden');
+        startBtn.disabled = !everyoneReady;
+        lobbyMsg.textContent = !profileOk ? 'İsim yaz ve renk seç 👇'
+            : count < 2 ? 'En az 2 oyuncu gerekli — arkadaşlarını bekle...'
+            : !everyoneReady ? 'Herkesin hazır olması bekleniyor...'
+            : 'Herkes hazır! Başlatabilirsin 🚦';
+    } else {
+        startBtn.classList.add('hidden');
+        lobbyMsg.textContent = !profileOk ? 'İsim yaz ve renk seç 👇'
+            : !amReady ? 'Hazır olduğunda butona bas'
+            : 'Host\'un oyunu başlatması bekleniyor...';
+    }
+
+    statusElem.textContent = 'Lobide bekleniyor...';
+}
+
+// ---------- Maç ----------
+function startMatch(msg) {
+    phase = "playing";
+    itPlayer = msg.it_player;
+    winScore = msg.win_score;
+    endTime = Date.now() + msg.duration * 1000;
+    players = {};
+    for (const pid in msg.players) {
+        const info = msg.players[pid];
+        const sp = spawns[info.spawn];
+        const angle = Math.atan2(world.h / 2 - sp.y, world.w / 2 - sp.x);
+        players[pid] = {
+            x: sp.x, y: sp.y, angle,
+            name: info.name, color: info.color,
+            sprite: makeCarSprite(info.color),
+            label: makeLabelSprite(pid === myId ? info.name + ' (SEN)' : info.name),
+            active: true, buf: [], frozenUntil: 0, ghostUntil: 0, shield: false,
+            score: 0, lastPkt: 0, gapEma: 0
+        };
+    }
+    applyScores(msg.scores, msg.it_player);
+    mySpeed = 0;
+    ammo = MAX_AMMO;
+    reloadUntil = 0;
+    lastShotTime = 0;
+    bullets = [];
+    powerups = {};
+    particles = [];
+    boostUntil = 0;
+    lastTagTime = Date.now();
+    for (const pad of boostPads) pad.cooldownUntil = 0;
+    lobbyOv.classList.add('hidden');
+    endOv.classList.add('hidden');
+    feedElem.innerHTML = '';
+    if (players[myId]) {
+        statusElem.innerHTML = `Sen: <b style="color:${players[myId].color}">${players[myId].name}</b> — İlk ${winScore} puan kazanır!`;
+    }
+    addFeed('🏁 Maç başladı! Bol şans!');
+    beep(440, 0.12, 'sine', 0.05); setTimeout(() => beep(660, 0.2, 'sine', 0.05), 150);
+}
+
+function applyScores(sc, it) {
+    const wasIt = itPlayer;
+    itPlayer = it;
+    for (const pid in sc) {
+        if (players[pid]) players[pid].score = sc[pid];
+    }
+    if (wasIt !== itPlayer && phase === "playing") {
+        if (itPlayer === myId) { lastTagTime = Date.now(); shake = 12; beep(200, 0.35, 'sawtooth', 0.06, -120); }
+        const p = players[itPlayer];
+        if (p) spawnBurst(p.x, p.y, '#ff5050', 20);
+    }
+    renderScorebar();
+}
+
+function renderScorebar() {
+    scorebarElem.innerHTML = '';
+    const pids = Object.keys(players).sort((a, b) => (players[b].score - players[a].score));
+    for (const pid of pids) {
+        const p = players[pid];
+        const s = document.createElement('span');
+        s.className = 'sb' + (pid === itPlayer ? ' it' : '');
+        s.style.color = p.color;
+        s.textContent = `${p.active ? '' : '📴 '}${p.name}: ${p.score}`;
+        scorebarElem.appendChild(s);
+    }
+}
+
+function showEndScreen(msg) {
+    const winners = msg.winners || [];
+    const reasonText = msg.reason === 'time' ? '⏱ Süre doldu!'
+        : msg.reason === 'players' ? '📴 Rakipler ayrıldı!'
+        : `🎯 ${winScore} puana ulaşıldı!`;
+    if (winners.length === 1) {
+        endTitle.textContent = `🏆 ${pname(winners[0])} kazandı!`;
+    } else {
+        endTitle.textContent = `🤝 Berabere: ${winners.map(pname).join(', ')}`;
+    }
+    endScores.innerHTML = '';
+    const info = document.createElement('div');
+    info.style.cssText = 'text-align:center;color:#7f8c8d;font-size:0.85rem;margin-bottom:10px';
+    info.textContent = reasonText;
+    endScores.appendChild(info);
+    const sorted = Object.entries(msg.scores).sort((a, b) => b[1] - a[1]);
+    for (const [pid, sc] of sorted) {
+        const row = document.createElement('div');
+        row.className = 'erow' + (winners.includes(pid) ? ' win' : '');
+        const nm = document.createElement('span');
+        nm.textContent = (winners.includes(pid) ? '🏆 ' : '') + pname(pid);
+        if (players[pid]) nm.style.color = players[pid].color;
+        const scEl = document.createElement('span');
+        scEl.textContent = sc + ' puan';
+        row.append(nm, scEl);
+        endScores.appendChild(row);
+    }
+    lobbyBtn.classList.toggle('hidden', myId !== hostId);
+    endWait.textContent = myId === hostId ? '' : 'Host\'un lobiye dönmesi bekleniyor...';
+    endOv.classList.remove('hidden');
+    beep(523, 0.15, 'sine', 0.06); setTimeout(() => beep(659, 0.15, 'sine', 0.06), 180); setTimeout(() => beep(784, 0.3, 'sine', 0.06), 360);
+}
+
+// ---------- Rakip enterpolasyonu ----------
+function interpolateRemote(p) {
+    const buf = p.buf;
+    if (buf.length === 0) return;
+    const delay = Math.min(250, Math.max(80, (p.gapEma || 33) * 2 + 25));
+    const rt = performance.now() - delay;
+    while (buf.length > 2 && buf[1].t < rt) buf.shift();
+
+    if (rt <= buf[0].t || buf.length === 1) {
+        p.x = buf[0].x; p.y = buf[0].y; p.angle = buf[0].angle;
+        return;
+    }
+    for (let i = 0; i < buf.length - 1; i++) {
+        if (rt >= buf[i].t && rt <= buf[i + 1].t) {
+            const a = buf[i], b = buf[i + 1];
+            const f = (rt - a.t) / (b.t - a.t || 1);
+            p.x = a.x + (b.x - a.x) * f;
+            p.y = a.y + (b.y - a.y) * f;
+            p.angle = lerpAngle(a.angle, b.angle, f);
+            return;
+        }
+    }
+    const b = buf[buf.length - 1], a = buf[buf.length - 2];
+    const dt = b.t - a.t;
+    if (dt > 0) {
+        const f = Math.min((rt - b.t) / dt, 1.5);
+        p.x = b.x + (b.x - a.x) * f;
+        p.y = b.y + (b.y - a.y) * f;
+    }
+    p.angle = b.angle;
+}
+
+// ---------- Ağ gönderimi: sabit 30 Hz ----------
+setInterval(() => {
+    if (phase !== "playing" || !myId || !players[myId] || ws.readyState !== WebSocket.OPEN) return;
+    const me = players[myId];
+    ws.send(JSON.stringify({
+        type: "update", id: myId,
+        x: Math.round(me.x * 10) / 10,
+        y: Math.round(me.y * 10) / 10,
+        angle: Math.round(me.angle * 1000) / 1000
+    }));
+}, 33);
+
+setInterval(() => {
+    if (ws.readyState === WebSocket.OPEN) {
+        ws.send(JSON.stringify({ type: "ping", t: performance.now() }));
+    }
+}, 2000);
+
+// ---------- Çizimler ----------
+function drawBoostPads(now, camX, camY) {
+    for (const pad of boostPads) {
+        if (pad.x < camX - 40 || pad.x > camX + VW + 40 || pad.y < camY - 40 || pad.y > camY + VH + 40) continue;
+        const pulse = 0.55 + Math.sin(now / 200 + pad.x) * 0.3;
+        const onCd = now < pad.cooldownUntil;
+        ctx.save();
+        ctx.translate(pad.x, pad.y);
+        ctx.globalAlpha = onCd ? 0.18 : pulse;
+        ctx.strokeStyle = '#f1c40f';
+        ctx.lineWidth = 4;
+        for (let i = 0; i < 3; i++) {
+            ctx.beginPath();
+            ctx.moveTo(-14, 10 - i * 9);
+            ctx.lineTo(0, 2 - i * 9);
+            ctx.lineTo(14, 10 - i * 9);
+            ctx.stroke();
+        }
+        ctx.restore();
+    }
+    ctx.globalAlpha = 1;
+}
+
+function drawPowerups(now, camX, camY) {
+    ctx.textAlign = 'center';
+    for (const puid in powerups) {
+        const pu = powerups[puid];
+        if (pu.x < camX - 40 || pu.x > camX + VW + 40 || pu.y < camY - 40 || pu.y > camY + VH + 40) continue;
+        const bob = Math.sin(now / 300 + pu.x) * 4;
+        ctx.save();
+        ctx.translate(pu.x, pu.y + bob);
+        ctx.beginPath();
+        ctx.arc(0, 0, 17, 0, Math.PI * 2);
+        ctx.fillStyle = 'rgba(241,196,15,0.15)';
+        ctx.fill();
+        ctx.strokeStyle = `rgba(241,196,15,${0.5 + Math.sin(now / 200) * 0.3})`;
+        ctx.lineWidth = 2;
+        ctx.stroke();
+        ctx.font = '18px sans-serif';
+        ctx.fillText(PU_EMOJI[pu.kind] || '❓', 0, 7);
+        ctx.restore();
+    }
+}
+
+function drawCar(carId, car, now) {
+    const frozen = now < car.frozenUntil;
+    const ghost = now < car.ghostUntil;
+
+    ctx.save();
+    ctx.translate(car.x, car.y);
+    if (ghost) ctx.globalAlpha = 0.45;
+
+    ctx.drawImage(car.label, -50, -40, 100, 16);
+
+    if (carId === itPlayer) {
+        ctx.beginPath();
+        ctx.arc(0, 0, 22, 0, Math.PI * 2);
+        ctx.strokeStyle = `rgba(255, 60, 60, ${0.5 + Math.sin(now / 150) * 0.4})`;
+        ctx.lineWidth = 3;
+        ctx.stroke();
+        ctx.fillStyle = '#ff5050';
+        ctx.font = 'bold 10px sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText('EBE', 0, 36);
+    }
+
+    if (car.shield) {
+        ctx.beginPath();
+        ctx.arc(0, 0, 19, 0, Math.PI * 2);
+        ctx.strokeStyle = `rgba(93, 173, 226, ${0.6 + Math.sin(now / 180) * 0.3})`;
+        ctx.lineWidth = 2.5;
+        ctx.stroke();
+    }
+
+    ctx.rotate(car.angle);
+    ctx.drawImage(car.sprite, -20, -16, 40, 32);
+    ctx.restore();
+
+    if (frozen) {
+        ctx.save();
+        ctx.translate(car.x, car.y);
+        ctx.beginPath();
+        ctx.arc(0, 0, 20, 0, Math.PI * 2);
+        ctx.fillStyle = 'rgba(140, 210, 255, 0.35)';
+        ctx.fill();
+        ctx.strokeStyle = 'rgba(190, 235, 255, 0.9)';
+        ctx.lineWidth = 2;
+        ctx.stroke();
+        ctx.font = '16px sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText('❄️', 0, 6);
+        ctx.fillStyle = '#aee6ff';
+        ctx.font = 'bold 12px sans-serif';
+        ctx.fillText(((car.frozenUntil - now) / 1000).toFixed(1), 0, -44);
+        ctx.restore();
+    }
+    ctx.globalAlpha = 1;
+}
+
+function drawBullets() {
+    for (const bl of bullets) {
+        ctx.drawImage(bulletSprite, bl.x - 9, bl.y - 9, 18, 18);
+    }
+}
+
+function drawParticles(dt) {
+    for (let i = particles.length - 1; i >= 0; i--) {
+        const pt = particles[i];
+        pt.life -= dt;
+        if (pt.life <= 0) { particles.splice(i, 1); continue; }
+        pt.x += pt.vx * dt;
+        pt.y += pt.vy * dt;
+        pt.vx *= 0.96; pt.vy *= 0.96;
+        ctx.globalAlpha = Math.max(0, pt.life / pt.maxLife);
+        ctx.fillStyle = pt.color;
+        ctx.fillRect(pt.x - pt.size / 2, pt.y - pt.size / 2, pt.size, pt.size);
+    }
+    ctx.globalAlpha = 1;
+}
+
+function drawHUD(now, camX, camY) {
+    // FPS + ping
+    ctx.font = '11px monospace';
+    ctx.textAlign = 'right';
+    ctx.fillStyle = fpsEma < 45 ? '#e67e22' : 'rgba(255,255,255,0.45)';
+    ctx.fillText(`${Math.round(fpsEma)} FPS${lowQuality ? ' (düşük kalite)' : ''}`, VW - 14, VH - 28);
+    ctx.fillStyle = ping > 80 ? '#e67e22' : 'rgba(255,255,255,0.45)';
+    ctx.fillText(`${ping} ms ping`, VW - 14, VH - 14);
+
+    if (phase !== "playing") return;
+
+    // Süre (üst orta)
+    const remain = Math.max(0, endTime - now);
+    const mm = Math.floor(remain / 60000);
+    const ss = Math.floor((remain % 60000) / 1000);
+    ctx.save();
+    ctx.fillStyle = 'rgba(0,0,0,0.5)';
+    roundRectPath(ctx, VW / 2 - 62, 10, 124, 30, 15);
+    ctx.fill();
+    ctx.font = 'bold 17px monospace';
+    ctx.textAlign = 'center';
+    ctx.fillStyle = remain < 60000 ? '#e74c3c' : '#fff';
+    ctx.fillText(`${mm}:${String(ss).padStart(2, '0')}`, VW / 2, 31);
+    ctx.restore();
+
+    // Mermi göstergesi
+    const x0 = 20, y0 = VH - 26;
+    ctx.save();
+    ctx.fillStyle = 'rgba(0,0,0,0.45)';
+    roundRectPath(ctx, x0 - 10, y0 - 16, 260, 34, 8);
+    ctx.fill();
+    const reloading = ammo === 0 && now < reloadUntil;
+    for (let i = 0; i < MAX_AMMO; i++) {
+        ctx.fillStyle = i < ammo ? '#f1c40f' : 'rgba(255,255,255,0.15)';
+        roundRectPath(ctx, x0 + i * 16, y0 - 8, 10, 16, 3);
+        ctx.fill();
+    }
+    ctx.font = 'bold 13px sans-serif';
+    ctx.textAlign = 'left';
+    if (reloading) {
+        const rs = Math.ceil((reloadUntil - now) / 1000);
+        ctx.fillStyle = '#e67e22';
+        ctx.fillText(`ŞARJ: ${rs} sn`, x0 + MAX_AMMO * 16 + 10, y0 + 5);
+        const prog = 1 - (reloadUntil - now) / RELOAD_TIME;
+        ctx.fillStyle = 'rgba(230,126,34,0.3)';
+        ctx.fillRect(x0, y0 + 11, MAX_AMMO * 16 - 6, 3);
+        ctx.fillStyle = '#e67e22';
+        ctx.fillRect(x0, y0 + 11, (MAX_AMMO * 16 - 6) * prog, 3);
+    } else {
+        ctx.fillStyle = 'rgba(255,255,255,0.6)';
+        ctx.fillText('MERMİ', x0 + MAX_AMMO * 16 + 10, y0 + 5);
+    }
+    ctx.restore();
+
+    if (now < boostUntil) {
+        ctx.font = 'bold 15px sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillStyle = '#f1c40f';
+        ctx.fillText('⚡ TURBO!', VW / 2, VH - 18);
+    }
+
+    // Mini harita (sağ üst)
+    if (miniCanvas) {
+        const mx = VW - MINI_W - 12, my = 12;
+        ctx.drawImage(miniCanvas, mx, my);
+        ctx.strokeStyle = 'rgba(255,255,255,0.3)';
+        ctx.lineWidth = 1;
+        ctx.strokeRect(mx, my, MINI_W, miniH);
+        const sx = MINI_W / world.w, sy = miniH / world.h;
+        // görüş alanı
+        ctx.strokeStyle = 'rgba(255,255,255,0.25)';
+        ctx.strokeRect(mx + camX * sx, my + camY * sy, VW * sx, VH * sy);
+        // power-uplar
+        ctx.fillStyle = '#f1c40f';
+        for (const puid in powerups) {
+            const pu = powerups[puid];
+            ctx.fillRect(mx + pu.x * sx - 2, my + pu.y * sy - 2, 4, 4);
+        }
+        // oyuncular
+        for (const pid in players) {
+            const p = players[pid];
+            if (!p.active) continue;
+            ctx.beginPath();
+            ctx.arc(mx + p.x * sx, my + p.y * sy, pid === myId ? 4 : 3, 0, Math.PI * 2);
+            ctx.fillStyle = p.color;
+            ctx.fill();
+            if (pid === itPlayer) {
+                ctx.strokeStyle = '#ff5050';
+                ctx.lineWidth = 1.5;
+                ctx.stroke();
+            }
+        }
+    }
+
+    // Donmuşsam mavi çerçeve
+    if (myId && players[myId] && now < players[myId].frozenUntil) {
+        ctx.strokeStyle = 'rgba(140,210,255,0.6)';
+        ctx.lineWidth = 10;
+        ctx.strokeRect(5, 5, VW - 10, VH - 10);
+        ctx.font = 'bold 26px sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillStyle = '#aee6ff';
+        ctx.fillText('❄️ DONDUN! ❄️', VW / 2, 70);
+    }
+}
+
+// ---------- Ana döngü ----------
+let lastFrame = performance.now();
+
+function gameLoop() {
+    const frameNow = performance.now();
+    const rawDt = (frameNow - lastFrame) / 1000;
+    lastFrame = frameNow;
+    let dt = Math.min(rawDt, 0.05);
+    const now = Date.now();
+
+    if (rawDt > 0 && rawDt < 1) fpsEma = fpsEma * 0.95 + (1 / rawDt) * 0.05;
+    if (!lowQuality && fpsEma < 45) { lowQuality = true; particles.length = 0; }
+    else if (lowQuality && fpsEma > 55) lowQuality = false;
+
+    const playing = phase === "playing" && myId && players[myId];
+    const me = playing ? players[myId] : null;
+
+    // --- Fizik ---
+    if (me) {
+        const frozen = now < me.frozenUntil;
+        const amIt = myId === itPlayer;
+
+        if (!frozen) {
+            const accel = ACCELERATION * (amIt ? IT_SPEED_BONUS : 1);
+            if (keyDown('arrowup', 'w')) mySpeed += accel * dt;
+            if (keyDown('arrowdown', 's')) mySpeed -= accel * dt;
+            if (Math.abs(mySpeed) > 15) {
+                if (keyDown('arrowleft', 'a')) me.angle -= TURN_SPEED * dt;
+                if (keyDown('arrowright', 'd')) me.angle += TURN_SPEED * dt;
+            }
+        } else {
+            mySpeed = 0;
+        }
+
+        mySpeed *= Math.pow(FRICTION, dt * 60);
+        const boosted = now < boostUntil;
+        const maxSpd = MAX_SPEED * (boosted ? 1.55 : 1) * (amIt ? IT_SPEED_BONUS : 1);
+        if (mySpeed > maxSpd) mySpeed = maxSpd;
+        if (mySpeed < -MAX_SPEED * 0.6) mySpeed = -MAX_SPEED * 0.6;
+
+        let nextX = me.x + Math.cos(me.angle) * mySpeed * dt;
+        let nextY = me.y + Math.sin(me.angle) * mySpeed * dt;
+        nextX = Math.max(carRadius, Math.min(world.w - carRadius, nextX));
+        nextY = Math.max(carRadius, Math.min(world.h - carRadius, nextY));
+
+        if (!checkObstacleCollision(nextX, nextY)) {
+            me.x = nextX;
+            me.y = nextY;
+        } else {
+            if (Math.abs(mySpeed) > 100) spawnBurst(me.x, me.y, '#95a5a6', 6);
+            mySpeed *= -0.5;
+            me.x += Math.cos(me.angle) * mySpeed * dt;
+            me.y += Math.sin(me.angle) * mySpeed * dt;
+        }
+
+        // Boost pedleri
+        for (const pad of boostPads) {
+            const dx = me.x - pad.x, dy = me.y - pad.y;
+            if (dx * dx + dy * dy < 26 * 26 && now > pad.cooldownUntil && !frozen) {
+                pad.cooldownUntil = now + 3000;
+                boostUntil = now + 2000;
+                mySpeed = Math.max(mySpeed, MAX_SPEED * 1.55);
+                spawnBurst(me.x, me.y, '#f1c40f', 14);
+                beep(400, 0.25, 'sawtooth', 0.04, 500);
+            }
+        }
+
+        // Power-up toplama
+        if (!frozen) {
+            for (const puid in powerups) {
+                const pu = powerups[puid];
+                const dx = me.x - pu.x, dy = me.y - pu.y;
+                if (dx * dx + dy * dy < 24 * 24) {
+                    ws.send(JSON.stringify({ type: "pickup", id: puid }));
+                    delete powerups[puid]; // çifte istek olmasın; sunucu onayı herkese gider
+                }
+            }
+        }
+
+        if (boosted && !lowQuality && Math.abs(mySpeed) > 50) {
+            particles.push({
+                x: me.x - Math.cos(me.angle) * 16, y: me.y - Math.sin(me.angle) * 16,
+                vx: -Math.cos(me.angle) * 80 + (Math.random() - 0.5) * 40,
+                vy: -Math.sin(me.angle) * 80 + (Math.random() - 0.5) * 40,
+                life: 0.3, maxLife: 0.3, color: Math.random() > 0.5 ? '#f1c40f' : '#e67e22', size: 3
+            });
+        }
+
+        // Ateş
+        if (keyDown(' ') && !frozen) {
+            const canShoot = ammo > 0 && now - lastShotTime >= SHOT_COOLDOWN && now >= reloadUntil;
+            if (canShoot) {
+                lastShotTime = now;
+                ammo--;
+                if (ammo === 0) reloadUntil = now + RELOAD_TIME;
+                const bx = me.x + Math.cos(me.angle) * 18;
+                const by = me.y + Math.sin(me.angle) * 18;
+                bullets.push({ x: bx, y: by, angle: me.angle, owner: myId, life: 1.8 });
+                if (ws.readyState === WebSocket.OPEN) {
+                    ws.send(JSON.stringify({ type: "shoot", id: myId, x: bx, y: by, angle: me.angle }));
+                }
+                beep(320, 0.08, 'square', 0.04, -180);
+                shake = Math.max(shake, 2);
+            }
+        }
+        if (ammo === 0 && now >= reloadUntil) {
+            ammo = MAX_AMMO;
+            beep(500, 0.15, 'sine', 0.04, 300);
+        }
+
+        // Ebeleme
+        if (myId === itPlayer && !frozen && now - lastTagTime > 2000) {
+            for (const pid in players) {
+                if (pid === myId || !players[pid].active) continue;
+                const op = players[pid];
+                if (now < op.ghostUntil) continue;
+                const dx = op.x - me.x, dy = op.y - me.y;
+                if (dx * dx + dy * dy < (carRadius * 2.5) ** 2) {
+                    lastTagTime = now;
+                    ws.send(JSON.stringify({ type: "tagged", tagged_id: pid }));
+                    spawnBurst(me.x + dx / 2, me.y + dy / 2, '#ff5050', 25);
+                    shake = 14;
+                    beep(150, 0.3, 'sawtooth', 0.07, -80);
+                    mySpeed = -MAX_SPEED * 0.8;
+                    break;
+                }
+            }
+        }
+    }
+
+    // Rakipleri yumuşat
+    for (const pid in players) {
+        if (pid !== myId && players[pid].active) interpolateRemote(players[pid]);
+    }
+
+    // Mermiler
+    for (let i = bullets.length - 1; i >= 0; i--) {
+        const bl = bullets[i];
+        bl.life -= dt;
+        bl.x += Math.cos(bl.angle) * BULLET_SPEED * dt;
+        bl.y += Math.sin(bl.angle) * BULLET_SPEED * dt;
+
+        let dead = bl.life <= 0 || bl.x < 0 || bl.x > world.w || bl.y < 0 || bl.y > world.h;
+        if (!dead && checkObstacleCollision(bl.x, bl.y, 4)) {
+            spawnBurst(bl.x, bl.y, '#f1c40f', 6);
+            dead = true;
+        }
+        if (!dead && bl.owner === myId) {
+            for (const pid in players) {
+                if (pid === myId || !players[pid].active) continue;
+                const op = players[pid];
+                if (now < op.frozenUntil || now < op.ghostUntil) continue;
+                const dx = op.x - bl.x, dy = op.y - bl.y;
+                if (dx * dx + dy * dy < (carRadius + 5) ** 2) {
+                    ws.send(JSON.stringify({ type: "hit", target: pid }));
+                    spawnBurst(op.x, op.y, '#aee6ff', 18);
+                    dead = true;
+                    break;
+                }
+            }
+        }
+        if (dead) bullets.splice(i, 1);
+    }
+
+    // --- Kamera ---
+    const camX = Math.max(0, Math.min(world.w - VW, (me ? me.x : world.w / 2) - VW / 2));
+    const camY = Math.max(0, Math.min(world.h - VH, (me ? me.y : world.h / 2) - VH / 2));
+
+    // --- Çizim ---
+    ctx.save();
+    if (shake > 0) {
+        ctx.translate((Math.random() - 0.5) * shake, (Math.random() - 0.5) * shake);
+        shake = Math.max(0, shake - dt * 30);
+    }
+    if (bgCanvas) {
+        ctx.drawImage(bgCanvas, camX, camY, VW, VH, 0, 0, VW, VH);
+    } else {
+        ctx.fillStyle = '#1c2833';
+        ctx.fillRect(0, 0, VW, VH);
+    }
+    ctx.translate(-camX, -camY);
+
+    drawBoostPads(now, camX, camY);
+    drawPowerups(now, camX, camY);
+    drawBullets();
+    for (const pid in players) {
+        if (players[pid].active) drawCar(pid, players[pid], now);
+    }
+    drawParticles(dt);
+    ctx.restore();
+
+    drawHUD(now, camX, camY);
+
+    requestAnimationFrame(gameLoop);
+}
+
+gameLoop();
+</script>
+</body>
+</html>

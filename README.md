@@ -100,6 +100,21 @@ For example, if the host machine's local IP address is `192.168.1.42`, everyone 
 
 > If other devices cannot connect, make sure the operating system firewall allows inbound connections to port `8000` and that the Wi-Fi network does not isolate clients.
 
+## 🌍 Play Online (Cloudflare)
+
+The `cloudflare/` folder runs the same game on Cloudflare Workers + a Durable Object, so friends can join from anywhere at **https://cartag.gunerkaan.com** — no LAN, no room codes. There is one global arena; the first player to join is the host.
+
+```bash
+cd cloudflare
+npm install
+npx wrangler login     # once
+npm run deploy
+```
+
+`wrangler.jsonc` binds the Worker to the `cartag.gunerkaan.com` custom domain (the domain must be on the same Cloudflare account). It fits in the Workers Free plan. `src/index.js` is a 1:1 port of `main.py`; `public/index.html` is the same client. If you change `index.html` in the root, copy it to `cloudflare/public/` before deploying.
+
+Local test: `npm run dev` → http://localhost:8787
+
 ## 🏁 Starting a Match
 
 1. The first connected player becomes the host.

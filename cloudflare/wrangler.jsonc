@@ -1,0 +1,27 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "cartag",
+  "main": "src/index.js",
+  "compatibility_date": "2026-10-01",
+
+  // index.html buradan servis edilir; /ws isteği Worker'a düşer
+  "assets": {
+    "directory": "./public",
+    "binding": "ASSETS"
+  },
+
+  // Tek global oda
+  "durable_objects": {
+    "bindings": [{ "name": "ARENA", "class_name": "Arena" }]
+  },
+  "migrations": [
+    { "tag": "v1", "new_sqlite_classes": ["Arena"] }
+  ],
+
+  // cartag.gunerkaan.com — DNS kaydını Cloudflare kendisi açar
+  "routes": [
+    { "pattern": "cartag.gunerkaan.com", "custom_domain": true }
+  ],
+
+  "workers_dev": true
+}
